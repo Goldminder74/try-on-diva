@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Heart, ExternalLink, ArrowLeft } from "lucide-react";
 import { Header } from "@/components/wigsmi/Header";
 import { Footer } from "@/components/wigsmi/Footer";
@@ -7,6 +7,9 @@ import { WigCard } from "@/components/wigsmi/WigCard";
 import { fetchWigById, fetchRelatedWigs, formatPrice, type Wig, isAffiliateLink } from "@/lib/wigs";
 import { absoluteImage, pageUrl, productShareImage } from "@/lib/seo";
 import { Button } from "@/components/ui/button";
+import { useServerFn } from "@tanstack/react-start";
+import { useAuth } from "@/contexts/auth-context";
+import { getWishlistIds, toggleWishlist } from "@/lib/wishlist.functions";
 
 export const Route = createFileRoute("/wig/$id")({
   staticData: { sitemap: true },
@@ -187,9 +190,7 @@ function WigDetail() {
               >
                 Try this wig on
               </Link>
-              <button className="flex w-full items-center justify-center gap-2 rounded-md border border-mahogany bg-transparent px-5 py-3 text-sm font-medium text-mahogany hover:bg-mahogany hover:text-cream">
-                <Heart className="h-4 w-4" /> Save to wishlist
-              </button>
+              <WishlistButton wigId={wig.id} />
               <a
                 href={`/go/${wig.id}`}
                 target="_blank"
@@ -221,5 +222,55 @@ function WigDetail() {
       </div>
       <Footer />
     </div>
+  );
+}
+
+function WishlistButton({ wigId }: { wigId: string }) {
+  const { user } = useAuth();
+  const toggle = useServerFn(toggleWishlist);
+  const loadIds = useServerFn(getWishlistIds);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    let live = true;
+    loadIds()
+      .then((r) => {
+        if (live) setSaved(r.ids.includes(wigId));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [user, wigId, loadIds]);
+
+  const onClick = async () => {
+    if (!user) {
+      window.location.href = "/auth/login";
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    setSaved((v) => !v);
+    try {
+      const res = await toggle({ data: { wigId } });
+      setSaved(res.saved);
+    } catch {
+      setSaved((v) => !v);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={saved}
+      className="flex w-full items-center justify-center gap-2 rounded-md border border-mahogany bg-transparent px-5 py-3 text-sm font-medium text-mahogany hover:bg-mahogany hover:text-cream"
+    >
+      <Heart className={`h-4 w-4 ${saved ? "fill-current" : ""}`} /> {saved ? "Saved" : "Save to wishlist"}
+    </button>
   );
 }

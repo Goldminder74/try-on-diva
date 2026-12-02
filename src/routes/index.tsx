@@ -178,7 +178,7 @@ function Landing() {
             {
               icon: Heart,
               title: "Try before you buy",
-              body: "Save the styles that work. Skip the styles that don't. Reduce returns and regret.",
+              body: "Save the styles that work. Skip the styles that don't.",
             },
           ].map((c, i) => (
             <div

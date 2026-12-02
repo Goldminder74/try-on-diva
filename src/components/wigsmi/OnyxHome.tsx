@@ -57,8 +57,8 @@ export function OnyxHome({ notice }: { notice?: React.ReactNode }) {
         <h2 className="mt-6 font-couture text-4xl md:text-5xl">Try on a wig in three steps</h2>
         <div className="mx-auto mt-14 grid max-w-5xl gap-14 md:grid-cols-3">
           {[
-            ["I", "Your portrait", "One selfie, kept private to you."],
-            ["II", "Your style", "Choose from our retail partners' finest units."],
+            ["I", "Your portrait", "One clear selfie is all it takes."],
+            ["II", "Your style", "Choose a style from the collection."],
             ["III", "Your reveal", "See it on you, in seconds, before you spend."],
           ].map(([n, t, d]) => (
             <div key={n}>

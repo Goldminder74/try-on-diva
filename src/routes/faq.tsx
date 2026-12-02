@@ -139,8 +139,8 @@ const RETAILER_QA: QA[] = [
     a: "Yes, completely. You grant Wigsmi only the licence needed to display your catalogue to shoppers browsing the platform.",
   },
   {
-    q: "How does Wigsmi help reduce returns?",
-    a: "Customers who see how a wig actually looks on their own skin tone before buying are far less likely to return it for not matching expectations.",
+    q: "Does Wigsmi reduce returns?",
+    a: "Shoppers can preview a style on their own photo before they buy, so they choose with a clearer idea of how it may look. We do not yet have data on the effect on returns and make no promise about it.",
   },
   {
     q: "Who handles payments and is it secure?",

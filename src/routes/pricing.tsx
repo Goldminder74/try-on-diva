@@ -124,7 +124,7 @@ const PLANS: {
       [true, "100 try-ons per month"],
       [true, "Everything in Plus"],
       [true, "Downloads with no watermark"],
-      [true, "Full try-on history kept forever"],
+      [true, "Full try-on history, kept until you delete it"],
       [true, "Priority, highest quality try-ons"],
       [true, "Early access to new drops"],
       [true, "Priority support"],
