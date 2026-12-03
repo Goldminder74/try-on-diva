@@ -4,6 +4,7 @@ import { Upload, RefreshCw } from "lucide-react";
 import { WigTryOnEngine } from "@/components/try-on/WigTryOnEngine";
 import { SelectedWigBanner } from "@/components/try-on/SelectedWigBanner";
 import { TryOnResultActions } from "@/components/try-on/TryOnResultActions";
+import { ResultBuyButton } from "@/components/try-on/ResultBuyButton";
 import { usePlanFeatures } from "@/hooks/usePlanFeatures";
 import { fetchFeaturedWigs, fetchWigById, type Wig } from "@/lib/wigs";
 import { takeSelfie } from "@/lib/selfie-handoff";
@@ -245,6 +246,7 @@ function AppTryOn() {
                 </span>
               </div>
 
+              {shownUrl && <ResultBuyButton wig={wig} />}
               {shownUrl && (
                 <TryOnResultActions
                   resultUrl={shownUrl}

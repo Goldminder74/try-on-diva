@@ -8,6 +8,7 @@ import { WigTryOnEngine } from "@/components/try-on/WigTryOnEngine";
 import { SelectedWigBanner } from "@/components/try-on/SelectedWigBanner";
 
 import { TryOnResultActions } from "@/components/try-on/TryOnResultActions";
+import { ResultBuyButton } from "@/components/try-on/ResultBuyButton";
 import {
   fetchFeaturedWigs,
   fetchRetailerBySlug,
@@ -573,6 +574,11 @@ function TryOn() {
                     Front, side and back, all in one try-on.
                   </span>
                 </div>
+                <ResultBuyButton
+                  wig={wig}
+                  retailerName={retailerScope?.display_name}
+                  showDetailsLink={!scoped}
+                />
                 <TryOnResultActions
                   resultUrl={views[activeView] ?? resultUrl}
                   wigName={wig?.name}
