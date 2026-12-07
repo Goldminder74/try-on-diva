@@ -54,18 +54,64 @@ function isAutomatedVisit(request: Request): boolean {
   return /prefetch|prerender|preview/i.test(purpose);
 }
 
+const FETCH_SITES = ["same-origin", "same-site", "cross-site", "none"];
+
+function deviceFrom(agent: string): "mobile" | "tablet" | "desktop" {
+  if (/ipad|tablet|kindle|silk|playbook|(android(?!.*mobile))/i.test(agent)) return "tablet";
+  if (/mobi|iphone|ipod|android|blackberry|opera mini|iemobile/i.test(agent)) return "mobile";
+  return "desktop";
+}
+
+/** True when the request names a wigsmi.com page as its referrer. */
+function fromOwnSite(request: Request): boolean {
+  const ref = request.headers.get("referer");
+  if (!ref) return false;
+  try {
+    const host = new URL(ref).hostname.toLowerCase();
+    return host === "wigsmi.com" || host.endsWith(".wigsmi.com");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A shopper pressing a Buy link on Wigsmi: the browser marks the request as a
+ * navigation from our own site. The Buy links are marked noreferrer, so a real
+ * press never carries a wigsmi.com referrer; a request that does was made some
+ * other way (a crawler re-requesting the link it found), whatever its headers.
+ */
+function isPressedBuyLink(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  const mode = request.headers.get("sec-fetch-mode");
+  return (
+    (site === "same-origin" || site === "same-site") && mode === "navigate" && !fromOwnSite(request)
+  );
+}
+
+/**
+ * Records a Buy click. Only a pressed Buy link counts (wig click total and a
+ * buy_click event with the shopper's first-visit campaign tags); any other
+ * request that is not a known crawler is kept as buy_click_unverified and not
+ * counted. No user agent, address or cookie value is stored. Never throws:
+ * logging must not block the redirect.
+ */
 async function logBuyClick(request: Request, wigId: string, retailerId: string | null) {
   if (isAutomatedVisit(request)) return;
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.rpc("increment_wig_click", { _wig_id: wigId });
+    const pressed = isPressedBuyLink(request);
+    const fetchSite = request.headers.get("sec-fetch-site") ?? "";
+    if (pressed) await supabaseAdmin.rpc("increment_wig_click", { _wig_id: wigId });
     await supabaseAdmin.from("analytics_events").insert({
-      event_type: "buy_click",
+      event_type: pressed ? "buy_click" : "buy_click_unverified",
       retailer_id: retailerId,
       payload: {
         wig_id: wigId,
         retailer_id: retailerId,
         referrer: request.headers.get("referer")?.slice(0, 500) ?? null,
+        device: deviceFrom(request.headers.get("user-agent") ?? ""),
+        fetch_site: FETCH_SITES.includes(fetchSite) ? fetchSite : "absent",
+        own_site_referrer: fromOwnSite(request),
         ...utmFromCookieHeader(request.headers.get("cookie")),
       },
     });

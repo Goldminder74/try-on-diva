@@ -4,7 +4,14 @@ import { Heart, ExternalLink, ArrowLeft } from "lucide-react";
 import { Header } from "@/components/wigsmi/Header";
 import { Footer } from "@/components/wigsmi/Footer";
 import { WigCard } from "@/components/wigsmi/WigCard";
-import { fetchWigById, fetchRelatedWigs, formatPrice, type Wig, isAffiliateLink } from "@/lib/wigs";
+import {
+  fetchWigById,
+  fetchRelatedWigs,
+  fetchFeaturedWigs,
+  formatPrice,
+  type Wig,
+  isAffiliateLink,
+} from "@/lib/wigs";
 import { absoluteImage, pageUrl, productShareImage } from "@/lib/seo";
 import { Button } from "@/components/ui/button";
 import { useServerFn } from "@tanstack/react-start";
@@ -15,7 +22,11 @@ export const Route = createFileRoute("/wig/$id")({
   staticData: { sitemap: true },
   loader: async ({ params }) => {
     const wig = await fetchWigById(params.id);
-    if (!wig) throw notFound();
+    if (!wig) {
+      // Removed or unknown wig: keep the 404, but offer live wigs to try instead.
+      const suggestions = await fetchFeaturedWigs(4).catch(() => [] as Wig[]);
+      throw notFound({ data: { suggestions } });
+    }
     const related = await fetchRelatedWigs(wig.style_type, wig.id, 4);
     return { wig, related };
   },
@@ -73,24 +84,49 @@ export const Route = createFileRoute("/wig/$id")({
     };
   },
   component: WigDetail,
-  notFoundComponent: () => (
-    <div className="min-h-screen bg-cream">
-      <Header />
-      <div className="mx-auto max-w-md px-5 py-24 text-center">
-        <h1 className="font-display text-4xl text-mahogany">Wig not found.</h1>
-        <p className="mt-3 text-sm text-muted-foreground">
-          It may have been removed or the link is wrong.
-        </p>
-        <Link
-          to="/catalog"
-          className="mt-6 inline-flex rounded-md bg-mahogany px-5 py-2 text-sm text-cream"
-        >
-          Back to catalogue
-        </Link>
+  notFoundComponent: ({ data }) => {
+    const suggestions = ((data as { suggestions?: Wig[] } | undefined)?.suggestions ?? []).slice(
+      0,
+      4,
+    );
+    return (
+      <div className="min-h-screen bg-cream">
+        <Header />
+        <div className="mx-auto max-w-md px-5 pt-24 text-center">
+          <h1 className="font-display text-4xl text-mahogany">This style is no longer listed.</h1>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Browse the wigs you can try on now, or read our wig buying guides.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              to="/catalog"
+              className="inline-flex rounded-md bg-mahogany px-5 py-2 text-sm text-cream"
+            >
+              Browse the catalogue
+            </Link>
+            <Link
+              to="/guides"
+              className="inline-flex rounded-md border border-mahogany px-5 py-2 text-sm text-mahogany"
+            >
+              Read the guides
+            </Link>
+          </div>
+        </div>
+        {suggestions.length > 0 && (
+          <section className="mx-auto max-w-6xl px-5 pb-24 pt-16">
+            <h2 className="text-center font-display text-2xl text-mahogany">Try these instead</h2>
+            <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
+              {suggestions.map((w) => (
+                <WigCard key={w.id} wig={w} />
+              ))}
+            </div>
+          </section>
+        )}
+        {suggestions.length === 0 && <div className="pb-24" />}
+        <Footer />
       </div>
-      <Footer />
-    </div>
-  ),
+    );
+  },
   errorComponent: ({ error, reset }) => {
     const router = useRouter();
     return (
@@ -270,7 +306,8 @@ function WishlistButton({ wigId }: { wigId: string }) {
       aria-pressed={saved}
       className="flex w-full items-center justify-center gap-2 rounded-md border border-mahogany bg-transparent px-5 py-3 text-sm font-medium text-mahogany hover:bg-mahogany hover:text-cream"
     >
-      <Heart className={`h-4 w-4 ${saved ? "fill-current" : ""}`} /> {saved ? "Saved" : "Save to wishlist"}
+      <Heart className={`h-4 w-4 ${saved ? "fill-current" : ""}`} />{" "}
+      {saved ? "Saved" : "Save to wishlist"}
     </button>
   );
 }

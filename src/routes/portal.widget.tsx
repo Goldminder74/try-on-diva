@@ -319,8 +319,9 @@ function WidgetPage() {
                 </button>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Coming soon: this list is saved but not yet enforced, so the widget currently loads
-                on any site.
+                List the sites allowed to show your widget, for example yourshop.com. Subdomains are
+                included. Leave this empty to allow any site. Once you add a domain, the widget
+                stops loading on any site that is not listed.
               </p>
             </div>
           </Field>

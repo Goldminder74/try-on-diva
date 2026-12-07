@@ -110,7 +110,6 @@ const PLANS: {
       [true, "Full catalogue access"],
       [true, "Unlimited wishlist"],
       [true, "Style quiz personalisation"],
-      [true, "Save your selfie"],
       [true, "30 days of try-on history"],
       [false, "Watermark-free downloads"],
     ] as const,

@@ -1,4 +1,6 @@
 import { useState, useMemo } from "react";
+import { usePlanCurrency } from "@/hooks/usePlanCurrency";
+import { formatPlanPrice, type PlanCurrency } from "@/lib/plan-prices";
 import { createFileRoute } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { Header } from "@/components/wigsmi/Header";
@@ -38,7 +40,7 @@ export const Route = createFileRoute("/faq")({
           mainEntity: [...BUYER_QA, ...RETAILER_QA].map((item) => ({
             "@type": "Question",
             name: item.q,
-            acceptedAnswer: { "@type": "Answer", text: item.a },
+            acceptedAnswer: { "@type": "Answer", text: answer(item, "both") },
           })),
         }),
       },
@@ -49,9 +51,24 @@ export const Route = createFileRoute("/faq")({
 
 type Tab = "buyers" | "retailers";
 
+type PriceView = PlanCurrency | "both";
+
 interface QA {
   q: string;
-  a: string;
+  /** Plain text, or text built from the visitor's currency so no amount is hard-coded. */
+  a: string | ((price: (id: string) => string) => string);
+}
+
+/** A plan price in one currency, or in both ("£4.99 or $6.66") for structured data. */
+function priceIn(view: PriceView) {
+  return (id: string) =>
+    view === "both"
+      ? `${formatPlanPrice(id, "GBP")} or ${formatPlanPrice(id, "USD")}`
+      : formatPlanPrice(id, view);
+}
+
+function answer(item: QA, view: PriceView): string {
+  return typeof item.a === "string" ? item.a : item.a(priceIn(view));
 }
 
 const BUYER_QA: QA[] = [
@@ -65,7 +82,7 @@ const BUYER_QA: QA[] = [
   },
   {
     q: "Is my photo safe?",
-    a: "Yes. Your photos are stored privately and securely, never made public, and never sold or used to train any third-party AI model. You can delete any saved try-on, or your whole history, from your account at any time, and you can delete your account from Account settings. Deleting removes the images from our storage.",
+    a: "Yes. Your selfie is used only to create the try-on and is not saved. Your try-on results are stored privately and securely, never made public, and never sold or used to train any third-party AI model. You can delete any saved try-on, or your whole history, from your account at any time, and you can delete your account from Account settings. Deleting removes the images from our storage.",
   },
   {
     q: "How many try-ons do I get for free?",
@@ -73,15 +90,17 @@ const BUYER_QA: QA[] = [
   },
   {
     q: "What happens when I run out of free try-ons?",
-    a: "You can upgrade to Plus (£4.99/month) for 35 try-ons a month, add a one-off pack of 10 extra try-ons for £2.99, or wait until your free try-ons reset next month.",
+    a: (p) =>
+      `You can upgrade to Plus (${p("consumer_plus_monthly")}/month) for 35 try-ons a month, add a one-off pack of 10 extra try-ons for ${p("tryon_pack_10")}, or wait until your free try-ons reset next month.`,
   },
   {
-    q: "How does the £2.99 pack of 10 try-ons work?",
-    a: "It's a one-off purchase on any plan - no subscription, no renewal, no card charged again. The 10 try-ons are added to your account and stay usable for 12 months. Your monthly allowance is always used first, so the pack only kicks in once that runs out.",
+    q: "How does the pack of 10 try-ons work?",
+    a: (p) =>
+      `It's a one-off purchase (${p("tryon_pack_10")}) on any plan - no subscription, no renewal, no card charged again. The 10 try-ons are added to your account and stay usable for 12 months. Your monthly allowance is always used first, so the pack only kicks in once that runs out.`,
   },
   {
     q: "What's the difference between Plus and Pro?",
-    a: "Plus gives you 35 try-ons a month, the ability to save your selfie for faster future try-ons, and the style quiz. Pro gives you 100 try-ons a month plus everything in Plus, watermark-free downloads, full history and early access to new wig drops.",
+    a: "Plus gives you 35 try-ons a month, and the style quiz. Pro gives you 100 try-ons a month plus everything in Plus, watermark-free downloads, full history and early access to new wig drops.",
   },
   {
     q: "Can I cancel anytime?",
@@ -128,7 +147,8 @@ const RETAILER_QA: QA[] = [
   },
   {
     q: "What are the paid plans?",
-    a: "Starter (£49/month, up to 30 wigs), Growth (£149/month, up to 150 wigs, full analytics), Pro (£399/month, unlimited wigs, multi-store, priority support). Yearly billing saves 35%.",
+    a: (p) =>
+      `Starter (${p("retailer_starter_monthly")}/month, up to 30 wigs), Growth (${p("retailer_growth_monthly")}/month, up to 150 wigs, full analytics), Pro (${p("retailer_scale_monthly")}/month, unlimited wigs, multi-store, priority support). Yearly billing saves 35%.`,
   },
   {
     q: "Can I upgrade or downgrade my plan later?",
@@ -153,6 +173,7 @@ const RETAILER_QA: QA[] = [
 ];
 
 function FAQAccordion({ tab, items }: { tab: Tab; items: QA[] }) {
+  const { currency } = usePlanCurrency();
   return (
     <Accordion type="single" collapsible className="w-full">
       {items.map((item, i) => (
@@ -165,7 +186,7 @@ function FAQAccordion({ tab, items }: { tab: Tab; items: QA[] }) {
             {item.q}
           </AccordionTrigger>
           <AccordionContent forceMount className="pb-4 text-sm text-foreground/80">
-            {item.a}
+            {answer(item, currency)}
           </AccordionContent>
         </AccordionItem>
       ))}
@@ -185,7 +206,7 @@ function FAQPage() {
     const q = query.trim().toLowerCase();
     if (!q) return activeList;
     return activeList.filter(
-      (item) => item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q),
+      (item) => item.q.toLowerCase().includes(q) || answer(item, "both").toLowerCase().includes(q),
     );
   }, [activeList, query]);
 

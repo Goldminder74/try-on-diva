@@ -22,7 +22,7 @@ export const Route = createFileRoute("/terms")({
   component: TermsPage,
 });
 
-const UPDATED = "24 October 2026";
+const UPDATED = "11 November 2026";
 
 function TermsPage() {
   return (

@@ -81,6 +81,10 @@ const GEMINI_MODELS = ["gemini-nano-banana-2.1", "gemini-3-pro-image"] as const;
 // keep the faster ordering; all three still run in parallel.
 const FRONT_MODELS = ["gemini-3-pro-image", "gemini-nano-banana-2.1"] as const;
 
+// Each model request gets a time limit, so a slow generation ends as an ordinary
+// failure (the try-on is released or refunded) instead of being cut off mid-way.
+const GEMINI_REQUEST_TIMEOUT_MS = 45_000;
+
 function modelsForView(view: TryOnView): readonly string[] {
   return view === "front" ? FRONT_MODELS : GEMINI_MODELS;
 }
@@ -339,6 +343,7 @@ async function callGeminiImageAPI(input: {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS),
       });
 
       if (!res.ok) {
@@ -552,8 +557,8 @@ export const generateTryOn = createServerFn({ method: "POST" })
       if (!reserved?.allowed) {
         throw new Error(
           tier === "free"
-            ? "Free try-on limit reached this month. Buy a 10 try-on pack for £2.99, or it resets on the 1st."
-            : `Monthly try-on limit reached (${features.monthlyTryOns} on your plan). Buy a 10 try-on pack for £2.99, or it resets on the 1st.`,
+            ? "Free try-on limit reached this month. Buy a 10 try-on pack, or it resets on the 1st."
+            : `Monthly try-on limit reached (${features.monthlyTryOns} on your plan). Buy a 10 try-on pack, or it resets on the 1st.`,
         );
       }
 
@@ -759,6 +764,24 @@ const ANON_GLOBAL_DAILY_CAP = Number(process.env.ANON_TRYON_DAILY_CAP) || 60;
 // Placeholder stored while a reserved try-on is still generating.
 const ANON_PENDING_PATH = "pending";
 
+// A reservation still marked pending after this long was cut off before it could
+// finish or fail (every model request has a 45 second limit, so a live one is long
+// done). Releasing it hands the free try-on back within minutes, not at the next
+// daily clean-up.
+const ANON_STALE_PENDING_MS = 3 * 60 * 1000;
+
+async function releaseStaleAnonReservations(supabaseAdmin: { from: (t: string) => any }) {
+  try {
+    await supabaseAdmin
+      .from("anonymous_tryons")
+      .delete()
+      .eq("result_path", ANON_PENDING_PATH)
+      .lt("created_at", new Date(Date.now() - ANON_STALE_PENDING_MS).toISOString());
+  } catch {
+    /* best effort: the daily clean-up still removes them */
+  }
+}
+
 // Browser-issued identifiers are a UUID and a hex digest. Anything else is
 // refused, so they can be used safely in a filter.
 const anonId = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/);
@@ -843,6 +866,7 @@ export const getAnonymousTryOnStatus = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await releaseStaleAnonReservations(supabaseAdmin as any);
     const used = await countAnonymousTryOns(
       supabaseAdmin as any,
       data.deviceId,
@@ -899,6 +923,7 @@ export const generateAnonymousTryOn = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const admin = supabaseAdmin as any;
       const selfie = checkedSelfie(data.userPhotoBase64);
+      await releaseStaleAnonReservations(admin);
 
       // 1. Refuse once this device/fingerprint has used its monthly free sets,
       //    once this network has hit the monthly abuse cap, or once the day's
@@ -1010,11 +1035,17 @@ export const generateAnonymousTryOn = createServerFn({ method: "POST" })
         // 5. Complete the reservation with every stored image, so the retention
         //    job can find and delete all of them.
         const extraPaths = [viewPaths.side, viewPaths.back].filter((p): p is string => !!p);
-        const { error: finishErr } = await admin
+        const { data: finished, error: finishErr } = await admin
           .from("anonymous_tryons")
           .update({ result_path: [path, ...extraPaths].join(",") })
-          .eq("id", reservation.id);
+          .eq("id", reservation.id)
+          .select("id");
         if (finishErr) throw finishErr;
+        if (!finished?.length) {
+          // The reservation was released as stale: keep no image without a record.
+          await supabaseAdmin.storage.from(TRYONS_BUCKET).remove([path, ...extraPaths]);
+          throw new Error("The try-on reservation expired before it finished.");
+        }
 
         // 6. Analytics event (mirrors recordTryOn shape, source = "anon").
         const { data: wig } = await supabaseAdmin
